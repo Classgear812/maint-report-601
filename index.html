@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบรายงานสถานะ บ. มว.ตรวจซ่อม ฝกช.ฝูง.601 บน.6</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body { 
+            font-family: 'Sarabun', 'Inter', sans-serif; 
+            background-color: #f8fafc; 
+            color: #1e293b;
+        }
+        
+        .glass { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); }
+        
+        input, select, textarea { 
+            border: 1px solid #e2e8f0; 
+            border-radius: 0.5rem; 
+            padding: 0.4rem 0.6rem;
+            width: 100%;
+            background-color: #ffffff;
+            transition: all 0.2s;
+        }
+        
+        input:focus, select:focus, textarea:focus {
+            outline: none;
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+        }
+
+        @media print {
+            .no-print, .edit-banner, button, select, input[type="range"], .cloud-status { display: none !important; }
+            body { background: white !important; padding: 0 !important; margin: 0 !important; }
+            .shadow-md, .shadow-sm, .shadow-lg, .shadow-2xl { box-shadow: none !important; border: 1px solid #e2e8f0 !important; }
+            .rounded-2xl, .rounded-xl { border-radius: 0 !important; }
+            .bg-blue-900 { background-color: #1e3a8a !important; color: white !important; -webkit-print-color-adjust: exact; }
+            .grid { display: grid !important; gap: 10px !important; }
+            .grid-cols-4 { grid-template-columns: repeat(4, 1fr) !important; }
+            .print-border { border: 1px solid #e2e8f0 !important; padding: 10px !important; }
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+        }
+
+        .animate-fade-in { animation: fadeIn 0.5s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        const WEB_APP_URL = ""; // ใส่ URL จาก Google Apps Script ที่นี่เพื่อบันทึกข้อมูลจริง
+
+        const InitialData = {
+            reportDate: "2026-05-12",
+            reportTime: "15:30",
+            aircrafts: [
+                { id: "01", status: "NMC", type: "PDM ST-3", location: "TAI ตาคลี", progress: 68, etr: "29 พ.ค. 69", remarks: "PDM ST-3 INSP. & PACKAGE INSP. #1 (เริ่ม 5 ม.ค. 68)" },
+                { id: "02", status: "NMC", type: "Factory", location: "TAI TKC", progress: 0, etr: "14 พ.ค. 69", remarks: "ซ่อมระดับโรงงาน ข้อขัดข้องหลังบิน (เริ่ม 3 เม.ย. 69)" },
+                { id: "03", status: "NMC", type: "Package", location: "TAI ตาคลี", progress: 83, etr: "18 พ.ค. 69", remarks: "PACKAGE INSP. #23, #24 (เริ่ม 9 มี.ค. 69)" },
+                { id: "04", status: "NMC", type: "Factory", location: "TAI ตาคลี", progress: 10, etr: "-", remarks: "Hangar Queen (84 วัน) รอเครื่องยนต์ 4 EA / ระบบเชื้อเพลิง / Hyd Seep" },
+                { id: "05", status: "NMC", type: "Unit", location: "บน.6", progress: 0, etr: "-", remarks: "RH.FUEL AUX. PUMP LOW PRESSURE / สามารถปฏิบัติภารกิจได้" },
+                { id: "06", status: "NMC", type: "Unit", location: "บน.6", progress: 50, etr: "14 พ.ค. 69", remarks: "Hyd. Utility Swing / RH Aft MLG Tire Worn" },
+                { id: "07", status: "FMC", type: "Unit", location: "บน.6", progress: 100, etr: "-", remarks: "แก้ไขเรียบร้อย" },
+                { id: "08", status: "FMC", type: "Unit", location: "บน.6", progress: 100, etr: "-", remarks: "ปกติ" },
+                { id: "09", status: "FMC", type: "Unit", location: "บน.6", progress: 100, etr: "-", remarks: "แก้ไขเรียบร้อย" },
+                { id: "10", status: "NMC", type: "Package", location: "TAI ตาคลี", progress: 53, etr: "15 พ.ค. 69", remarks: "PACKAGE INSP. #4, #5 (เริ่ม 9 เม.ย. 69)" },
+                { id: "11", status: "FMC", type: "Unit", location: "บน.6", progress: 100, etr: "-", remarks: "ปกติ" },
+                { id: "12", status: "FMC", type: "Unit", location: "บน.6", progress: 100, etr: "-", remarks: "ปกติ" }
+            ],
+            dailyIssues: [
+                { id: 1, aircraft: "05", issue: "RH.FUEL AUX. PUMP LOW PRESSURE", action: "กำลังตรวจสอบ", status: "Pending" },
+                { id: 2, aircraft: "05", issue: "#4 ENG. FLUID LEAKED (Post Flight)", action: "R/R OIL COOLER COMPLETED (TM.382C-2-3)", status: "Completed" },
+                { id: 3, aircraft: "05", issue: "#4 ENG. FLUID LEAKED (Ground Run)", action: "R/R THERMOSTAT OIL COOLER COMPLETED (TM.382C-2-3)", status: "Completed" },
+                { id: 4, aircraft: "06", issue: "HYD. UTY. SWING INFLIGHT", action: "R/R ENG. HYD. PUMP COMPLETED (TM.382C-2-3)", status: "Completed" },
+                { id: 5, aircraft: "06", issue: "RH.AFT.MLG. TIRE WORN OUT", action: "รอเปลี่ยน", status: "Pending" },
+                { id: 6, aircraft: "07", issue: "NLG. TIRE WORN OUT", action: "R/R WHEEL AND TIRE NLG. COMPLETED (TM.382C-2-11)", status: "Completed" },
+                { id: 7, aircraft: "07", issue: "IND. FUEL RH. EXTERNAL SRP. INOP.", action: "R/R FUEL IND. SPR. COMPLETED (TM.382C-2-4)", status: "Completed" },
+                { id: 8, aircraft: "09", issue: "RUDDER TRIM TAB ERROR (10°R)", action: "R/R PLUG RUDDER TRIM TAB ACTUATOR COMPLETED (TM.382C-2-8)", status: "Completed" }
+            ]
+        };
+
+        function MaintenanceDashboard() {
+            const [data, setData] = useState(InitialData);
+            const [isEditing, setIsEditing] = useState(false);
+            const [syncStatus, setSyncStatus] = useState('idle');
+
+            useEffect(() => {
+                const savedData = localStorage.getItem('maint_data_601_v2');
+                if (savedData) {
+                    setData(JSON.parse(savedData));
+                }
+            }, []);
+
+            useEffect(() => {
+                localStorage.setItem('maint_data_601_v2', JSON.stringify(data));
+            }, [data]);
+
+            const counts = {
+                total: data.aircrafts.length,
+                fmc: data.aircrafts.filter(a => a.status === 'FMC').length,
+                pmc: data.aircrafts.filter(a => a.status === 'PMC').length,
+                nmc: data.aircrafts.filter(a => a.status === 'NMC').length
+            };
+
+            const handleSave = async () => {
+                setIsEditing(false);
+                if (WEB_APP_URL) {
+                    setSyncStatus('syncing');
+                    try {
+                        // Logic การส่งข้อมูลไปยัง Apps Script (Mockup)
+                        setSyncStatus('success');
+                        setTimeout(() => setSyncStatus('idle'), 3000);
+                    } catch (err) {
+                        setSyncStatus('error');
+                    }
+                }
+            };
+
+            const handlePrint = () => {
+                setIsEditing(false);
+                setTimeout(() => {
+                    window.focus();
+                    window.print();
+                }, 500);
+            };
+
+            const updateAircraftField = (id, field, value) => {
+                const updated = data.aircrafts.map(a => a.id === id ? { ...a, [field]: value } : a);
+                setData({ ...data, aircrafts: updated });
+            };
+
+            const updateIssueField = (id, field, value) => {
+                const updated = data.dailyIssues.map(item => item.id === id ? { ...item, [field]: value } : item);
+                setData({ ...data, dailyIssues: updated });
+            };
+
+            const addIssue = () => {
+                const newId = Date.now();
+                setData({ ...data, dailyIssues: [...data.dailyIssues, { id: newId, aircraft: "01", issue: "ระบุข้อขัดข้อง", action: "-", status: "Pending" }] });
+            };
+
+            const removeIssue = (id) => {
+                setData({ ...data, dailyIssues: data.dailyIssues.filter(i => i.id !== id) });
+            };
+
+            return (
+                <div className="min-h-screen p-4 md:p-8 max-w-7xl mx-auto animate-fade-in">
+                    {}
+                    <header className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4 border-b pb-6">
+                        <div>
+                            <div className="flex items-center gap-3">
+                                <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-3">
+                                    <span className="bg-blue-900 text-white p-2 rounded-lg shadow-lg">601</span>
+                                    มว.ตรวจซ่อม ฝกช.ฝูง.601 บน.6
+                                </h1>
+                                {syncStatus !== 'idle' && (
+                                    <div className={`cloud-status text-xs flex items-center gap-1 px-3 py-1 rounded-full ${
+                                        syncStatus === 'syncing' ? 'bg-blue-100 text-blue-600 animate-pulse' :
+                                        syncStatus === 'success' ? 'bg-emerald-100 text-emerald-600' : 'bg-red-100 text-red-600'
+                                    }`}>
+                                        {syncStatus === 'syncing' ? '⏳ บันทึก...' : syncStatus === 'success' ? '✅ สำเร็จ' : '❌ ผิดพลาด'}
+                                    </div>
+                                )}
+                            </div>
+                            <div className="mt-2 text-slate-500">
+                                {isEditing ? (
+                                    <div className="flex gap-2 items-center">
+                                        <input type="date" value={data.reportDate} onChange={(e) => setData({...data, reportDate: e.target.value})} className="w-44 text-sm"/>
+                                        <input type="time" value={data.reportTime} onChange={(e) => setData({...data, reportTime: e.target.value})} className="w-32 text-sm"/>
+                                    </div>
+                                ) : (
+                                    <p className="text-sm font-medium">ประจำวัน {new Date(data.reportDate).toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} | เวลา {data.reportTime} น.</p>
+                                )}
+                            </div>
+                        </div>
+                        <div className="flex gap-2 no-print">
+                            {isEditing ? (
+                                <button onClick={handleSave} className="bg-emerald-600 text-white px-6 py-2.5 rounded-xl font-bold hover:bg-emerald-700 shadow-lg transition transform hover:scale-105 active:scale-95 flex items-center gap-2">
+                                    💾 บันทึกข้อมูล
+                                </button>
+                            ) : (
+                                <button onClick={() => setIsEditing(true)} className="bg-white text-slate-700 border-2 border-slate-200 px-6 py-2.5 rounded-xl font-bold hover:bg-slate-50 shadow-sm transition flex items-center gap-2">
+                                    ⚙️ แก้ไขข้อมูล
+                                </button>
+                            )}
+                            <button onClick={handlePrint} className="bg-blue-600 text-white px-6 py-2.5 rounded-xl font-bold hover:bg-blue-700 shadow-lg transition transform hover:scale-105 active:scale-95 flex items-center gap-2">
+                                🖨️ พิมพ์รายงาน
+                            </button>
+                        </div>
+                    </header>
+
+                    {}
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+                        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 border-l-[6px] border-l-slate-400">
+                            <p className="text-slate-400 text-[10px] font-black uppercase tracking-tighter">บ. ทั้งหมด</p>
+                            <p className="text-4xl font-black text-slate-800">{counts.total}</p>
+                        </div>
+                        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 border-l-[6px] border-l-emerald-500">
+                            <p className="text-emerald-500 text-[10px] font-black uppercase tracking-tighter">FMC</p>
+                            <p className="text-4xl font-black text-emerald-600">{counts.fmc}</p>
+                        </div>
+                        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 border-l-[6px] border-l-amber-500">
+                            <p className="text-amber-500 text-[10px] font-black uppercase tracking-tighter">PMC</p>
+                            <p className="text-4xl font-black text-amber-600">{counts.pmc}</p>
+                        </div>
+                        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 border-l-[6px] border-l-red-500">
+                            <p className="text-red-500 text-[10px] font-black uppercase tracking-tighter">NMC</p>
+                            <p className="text-4xl font-black text-red-600">{counts.nmc}</p>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
+                        {}
+                        <div className="xl:col-span-2 space-y-8">
+                            <div className="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
+                                <div className="bg-slate-50/50 px-6 py-4 border-b border-slate-200 flex justify-between items-center">
+                                    <h2 className="font-bold text-slate-700 flex items-center gap-2 text-lg">✈️ สถานภาพอากาศยาน</h2>
+                                    <div className="flex items-center gap-2">
+                                        <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
+                                        <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">LIVE DATA</span>
+                                    </div>
+                                </div>
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-left">
+                                        <thead>
+                                            <tr className="bg-slate-50/30 text-slate-400 text-[10px] uppercase font-black tracking-widest border-b border-slate-100">
+                                                <th className="px-6 py-4">หมายเลข</th>
+                                                <th className="px-4 py-4">สถานะ</th>
+                                                <th className="px-4 py-4">ประเภท/สถานที่</th>
+                                                <th className="px-4 py-4">ความคืบหน้า</th>
+                                                <th className="px-4 py-4 text-right">ETR</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100">
+                                            {data.aircrafts.map(ac => (
+                                                <tr key={ac.id} className="group hover:bg-slate-50/50 transition duration-150">
+                                                    <td className="px-6 py-4 font-black text-slate-700 text-lg">บ.ล.8 - {ac.id}</td>
+                                                    <td className="px-4 py-4">
+                                                        {isEditing ? (
+                                                            <select 
+                                                                className={`font-bold text-xs ${ac.status === 'FMC' ? 'text-emerald-600' : ac.status === 'PMC' ? 'text-amber-600' : 'text-red-600'}`} 
+                                                                value={ac.status} 
+                                                                onChange={(e) => updateAircraftField(ac.id, 'status', e.target.value)}
+                                                            >
+                                                                <option value="FMC">FMC</option>
+                                                                <option value="PMC">PMC</option>
+                                                                <option value="NMC">NMC</option>
+                                                            </select>
+                                                        ) : (
+                                                            <span className={`px-4 py-1.5 rounded-full text-[11px] font-black tracking-widest border-2 ${
+                                                                ac.status === 'FMC' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 
+                                                                ac.status === 'PMC' ? 'bg-amber-50 text-amber-700 border-amber-100' : 'bg-red-50 text-red-700 border-red-100'
+                                                            }`}>
+                                                                {ac.status}
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-4 py-4">
+                                                        {isEditing ? (
+                                                            <div className="space-y-1">
+                                                                <input className="text-xs" value={ac.type} onChange={(e) => updateAircraftField(ac.id, 'type', e.target.value)} placeholder="ประเภท"/>
+                                                                <input className="text-xs" value={ac.location} onChange={(e) => updateAircraftField(ac.id, 'location', e.target.value)} placeholder="สถานที่"/>
+                                                            </div>
+                                                        ) : (
+                                                            <div className="text-xs">
+                                                                <p className="text-slate-800 font-bold">{ac.type}</p>
+                                                                <p className="text-slate-400">{ac.location}</p>
+                                                            </div>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-4 py-4">
+                                                        {isEditing ? (
+                                                            <div className="flex items-center gap-2">
+                                                                <input type="range" min="0" max="100" className="w-20 accent-blue-600" value={ac.progress} onChange={(e) => updateAircraftField(ac.id, 'progress', parseInt(e.target.value))}/>
+                                                                <span className="text-xs font-black text-blue-600">{ac.progress}%</span>
+                                                            </div>
+                                                        ) : (
+                                                            <div className="w-full min-w-[100px]">
+                                                                <div className="w-full bg-slate-100 rounded-full h-2 mb-1.5">
+                                                                    <div 
+                                                                        className={`h-2 rounded-full transition-all duration-700 ${ac.progress >= 100 ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.4)]' : 'bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.3)]'}`} 
+                                                                        style={{ width: `${ac.progress}%` }}
+                                                                    ></div>
+                                                                </div>
+                                                                <span className="text-[10px] font-black text-slate-400">{ac.progress}% COMPLETED</span>
+                                                            </div>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-4 py-4 text-right">
+                                                        {isEditing ? (
+                                                            <input className="text-xs text-right font-bold text-blue-600" value={ac.etr} onChange={(e) => updateAircraftField(ac.id, 'etr', e.target.value)} placeholder="ETR"/>
+                                                        ) : (
+                                                            <span className={`text-sm font-black ${ac.etr === '-' ? 'text-slate-300' : 'text-slate-700'}`}>{ac.etr}</span>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+
+                            {}
+                            <div className="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
+                                <div className="bg-slate-50/50 px-6 py-4 border-b border-slate-200 flex justify-between items-center">
+                                    <h2 className="font-bold text-slate-700 text-lg flex items-center gap-2">🛠️ ข้อขัดข้องประจำวัน</h2>
+                                    {isEditing && (
+                                        <button onClick={addIssue} className="text-xs bg-blue-600 text-white px-4 py-1.5 rounded-lg hover:bg-blue-700 transition font-bold shadow-sm">+ เพิ่มรายการ</button>
+                                    )}
+                                </div>
+                                <div className="p-6 space-y-4">
+                                    {data.dailyIssues.map((item) => (
+                                        <div key={item.id} className="flex flex-col md:flex-row gap-4 p-5 border border-slate-100 rounded-2xl hover:border-blue-200 transition bg-slate-50/30 group">
+                                            <div className="flex items-center gap-3 md:flex-col md:justify-center">
+                                                {isEditing ? (
+                                                    <div className="space-y-2">
+                                                        <input className="w-16 text-center font-black bg-white" value={item.aircraft} onChange={(e) => updateIssueField(item.id, 'aircraft', e.target.value)} />
+                                                        <button onClick={() => removeIssue(item.id)} className="text-red-500 hover:text-red-700 text-[10px] font-bold block w-full">ลบออก</button>
+                                                    </div>
+                                                ) : (
+                                                    <div className="bg-slate-800 text-white w-12 h-12 rounded-xl flex items-center justify-center font-black shadow-lg transform group-hover:scale-110 transition">{item.aircraft}</div>
+                                                )}
+                                            </div>
+                                            <div className="flex-grow">
+                                                {isEditing ? (
+                                                    <div className="grid gap-3">
+                                                        <input className="font-bold text-sm bg-white" value={item.issue} onChange={(e) => updateIssueField(item.id, 'issue', e.target.value)} placeholder="ระบุข้อขัดข้อง"/>
+                                                        <textarea className="text-xs text-slate-500 italic bg-white" value={item.action} onChange={(e) => updateIssueField(item.id, 'action', e.target.value)} placeholder="ระบุการแก้ไข (อ้างอิง TM)"/>
+                                                        <div className="flex items-center gap-3">
+                                                            <span className="text-xs font-bold text-slate-400">สถานะ:</span>
+                                                            <select className="w-32 text-xs" value={item.status} onChange={(e) => updateIssueField(item.id, 'status', e.target.value)}>
+                                                                <option value="Pending">Pending</option>
+                                                                <option value="Completed">Completed</option>
+                                                            </select>
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    <>
+                                                        <div className="flex justify-between items-start mb-2">
+                                                            <p className="font-black text-slate-800 text-base">{item.issue}</p>
+                                                            <span className={`text-[10px] px-3 py-1 rounded-full uppercase font-black border-2 ${item.status === 'Completed' ? 'bg-green-50 text-green-700 border-green-100' : 'bg-amber-50 text-amber-700 border-amber-100'}`}>
+                                                                {item.status}
+                                                            </span>
+                                                        </div>
+                                                        <div className="bg-white/50 p-3 rounded-xl border border-slate-100">
+                                                            <p className="text-xs text-slate-500 font-medium leading-relaxed italic"><span className="text-blue-600 font-bold not-italic mr-2">แก้ไข:</span>{item.action}</p>
+                                                        </div>
+                                                    </>
+                                                )}
+                                            </div>
+                                        </div>
+                                    ))}
+                                    {data.dailyIssues.length === 0 && (
+                                        <div className="text-center py-10 text-slate-400 italic text-sm">ไม่มีข้อมูลข้อขัดข้องประจำวัน</div>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+
+                        {}
+                        <div className="space-y-8">
+                            <div className="bg-white p-6 rounded-2xl shadow-md border border-slate-200 sticky top-8">
+                                <div className="flex items-center gap-2 mb-6 border-b pb-4">
+                                    <span className="text-xl">📌</span>
+                                    <h3 className="font-black text-slate-800 text-lg uppercase tracking-tight">หมายเหตุเพิ่มเติม</h3>
+                                </div>
+                                <ul className="space-y-6">
+                                    {data.aircrafts.filter(ac => ac.status !== 'FMC' || ac.remarks !== 'ปกติ').map(ac => (
+                                        <li key={ac.id} className="text-sm border-b border-slate-50 pb-5 last:border-0 last:pb-0">
+                                            <div className="flex justify-between items-center mb-3">
+                                                <span className="font-black text-blue-900 bg-blue-50 px-3 py-1 rounded-lg text-[11px] shadow-sm">บ.ล.8 - {ac.id}</span>
+                                                <span className="text-[10px] text-slate-400 font-black uppercase tracking-widest">{ac.type}</span>
+                                            </div>
+                                            {isEditing ? (
+                                                <textarea className="text-xs w-full bg-slate-50 font-medium" value={ac.remarks} onChange={(e) => updateAircraftField(ac.id, 'remarks', e.target.value)} rows="4"/>
+                                            ) : (
+                                                <p className="text-slate-600 leading-relaxed text-xs font-medium pl-1 border-l-2 border-slate-200 ml-1">{ac.remarks}</p>
+                                            )}
+                                        </li>
+                                    ))}
+                                </ul>
+
+                                <div className="mt-10 bg-slate-900 text-white p-6 rounded-3xl shadow-2xl relative overflow-hidden group">
+                                    <div className="relative z-10">
+                                        <h3 className="font-black text-2xl mb-1 flex items-center gap-2">
+                                            พร้อมรบ 100%
+                                        </h3>
+                                        <p className="text-slate-400 text-[10px] uppercase font-black tracking-[0.2em] mb-6">Combat Readiness Status</p>
+                                        <div className="grid grid-cols-2 gap-3">
+                                            <div className="bg-white/10 p-3 rounded-2xl border border-white/10 text-center backdrop-blur-sm">
+                                                <p className="text-[9px] text-emerald-400 uppercase font-black mb-1">Fuel Systems</p>
+                                                <p className="text-sm font-bold">READY</p>
+                                            </div>
+                                            <div className="bg-white/10 p-3 rounded-2xl border border-white/10 text-center backdrop-blur-sm">
+                                                <p className="text-[9px] text-emerald-400 uppercase font-black mb-1">Engines</p>
+                                                <p className="text-sm font-bold">READY</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div className="absolute top-[-20%] right-[-10%] opacity-10 scale-150 rotate-12 transition group-hover:rotate-45 duration-1000">
+                                        <svg width="200" height="200" viewBox="0 0 24 24" fill="currentColor"><path d="M21 16.5C21 16.88 20.79 17.21 20.47 17.38L12.57 21.82C12.41 21.94 12.21 22 12 22C11.79 22 11.59 21.94 11.43 21.82L3.53 17.38C3.21 17.21 3 16.88 3 16.5V7.5C3 7.12 3.21 6.79 3.53 6.62L11.43 2.18C11.59 2.06 11.79 2 12 2C12.21 2 12.41 2.06 12.57 2.18L20.47 6.62C20.79 6.79 21 7.12 21 7.5V16.5Z"/></svg>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {}
+                    {isEditing && (
+                        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 bg-blue-600 text-white px-8 py-4 rounded-2xl shadow-2xl flex items-center gap-4 animate-bounce z-50 border-4 border-white edit-banner">
+                            <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center text-xl">✍️</div>
+                            <div>
+                                <p className="font-black text-sm uppercase tracking-wider">โหมดแก้ไขข้อมูล</p>
+                                <p className="text-[10px] opacity-80">อย่าลืมกดปุ่ม "บันทึกข้อมูล" ด้านบนหลังแก้ไขเสร็จ</p>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<MaintenanceDashboard />);
+    </script>
+</body>
+</html>
